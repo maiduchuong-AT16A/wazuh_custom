@@ -259,14 +259,19 @@ class AITDetectorModel:
     def _resolve_source(self, location: str, ev_hint: str, raw_line: str) -> str:
         # 1. Match location by filename rules (access.log, auth.log, syslog, audit.log, etc.)
         if location:
-            src = detect_source(location)
-            if src in self.scorer.srcs:
-                return src
             loc_clean = location.strip().lower()
-            if loc_clean in self.scorer.srcs:
-                return loc_clean
-            if loc_clean in self.SOURCE_ALIASES:
-                return self.SOURCE_ALIASES[loc_clean]
+            if "w3svc" in loc_clean or "u_ex" in loc_clean:
+                return "apache_access"
+            # Let journald fall through to content heuristics so web/auth/audit logs
+            # sent via logger/journald are routed to their proper source.
+            if loc_clean != "journald":
+                src = detect_source(location)
+                if src in self.scorer.srcs:
+                    return src
+                if loc_clean in self.scorer.srcs:
+                    return loc_clean
+                if loc_clean in self.SOURCE_ALIASES:
+                    return self.SOURCE_ALIASES[loc_clean]
 
         # 2. Match eventName hint from structured sample payloads
         if ev_hint:
@@ -282,7 +287,10 @@ class AITDetectorModel:
         # 3. Heuristic fallback from raw log line content
         if "type=SYSCALL" in raw_line or "msg=audit(" in raw_line:
             return "audit"
-        if "HTTP/1." in raw_line and any(m in raw_line for m in ('"GET ', '"POST ', '"HEAD ', '"PUT ', '"DELETE ', 'GET /', 'POST /')):
+        if (
+            ("HTTP/1." in raw_line and any(m in raw_line for m in ('"GET ', '"POST ', '"HEAD ', '"PUT ', '"DELETE ', 'GET /', 'POST /')))
+            or any(m in raw_line for m in (" GET /", " POST /", " HEAD /", " PUT /", " DELETE /", " OPTIONS /", " PATCH /"))
+        ):
             return "apache_access"
         if ("[error]" in raw_line or "PHP " in raw_line) and "[pid " in raw_line:
             return "apache_error"

@@ -1120,6 +1120,7 @@ InstallAIDaemon()
     elif command -v python3 >/dev/null 2>&1; then
         python3 -m venv ${INSTALLDIR}/ai_daemon/.venv --system-site-packages 2>/dev/null || true
         if [ -x "${INSTALLDIR}/ai_daemon/.venv/bin/pip" ]; then
+            ${INSTALLDIR}/ai_daemon/.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu 2>/dev/null || true
             ${INSTALLDIR}/ai_daemon/.venv/bin/pip install -r ${INSTALLDIR}/ai_daemon/requirements.txt 2>/dev/null || true
         fi
     fi
@@ -1299,8 +1300,6 @@ InstallLocal()
             chcon -t textrel_shlib_t ${INSTALLDIR}/lib/librouter.so
         fi
     fi
-
-    InstallAIDaemon
 }
 
 TransferShared()
@@ -1486,8 +1485,6 @@ InstallServer()
     # Keystore
     ${INSTALL} -d -m 0750 -o ${WAZUH_USER} -g ${WAZUH_GROUP} ${INSTALLDIR}/queue/keystore
     ${INSTALL} -m 0750 -o root -g ${WAZUH_GROUP} wazuh-keystore ${INSTALLDIR}/bin/
-
-    InstallAIDaemon
 }
 
 InstallAgent()

@@ -1109,20 +1109,32 @@ InstallAIDaemon()
     fi
 
     # 4. Môi trường Python và dependencies
-    if [ -x "${INSTALLDIR}/framework/python/bin/python3" ]; then
-        ${INSTALLDIR}/framework/python/bin/python3 -m pip install -r ${INSTALLDIR}/ai_daemon/requirements.txt
-    elif [ -x "${INSTALLDIR}/ai_daemon/.venv/bin/python" ]; then
-        :
-    elif [ -d "./daemon/.venv" ]; then
+    if [ -x "${INSTALLDIR}/ai_daemon/.venv/bin/python" ] && \
+       "${INSTALLDIR}/ai_daemon/.venv/bin/python" -c "import torch, pandas, sklearn, joblib" >/dev/null 2>&1; then
+        echo " - AI Daemon Python environment already ready."
+    elif [ -d "./daemon/.venv" ] && \
+         ./daemon/.venv/bin/python -c "import torch, pandas, sklearn, joblib" >/dev/null 2>&1; then
         cp -a ./daemon/.venv ${INSTALLDIR}/ai_daemon/
-    elif [ -d "../src/daemon/.venv" ]; then
+    elif [ -d "../src/daemon/.venv" ] && \
+         ../src/daemon/.venv/bin/python -c "import torch, pandas, sklearn, joblib" >/dev/null 2>&1; then
         cp -a ../src/daemon/.venv ${INSTALLDIR}/ai_daemon/
     elif command -v python3 >/dev/null 2>&1; then
-        python3 -m venv ${INSTALLDIR}/ai_daemon/.venv --system-site-packages 2>/dev/null || true
-        if [ -x "${INSTALLDIR}/ai_daemon/.venv/bin/pip" ]; then
-            ${INSTALLDIR}/ai_daemon/.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu 2>/dev/null || true
-            ${INSTALLDIR}/ai_daemon/.venv/bin/pip install -r ${INSTALLDIR}/ai_daemon/requirements.txt 2>/dev/null || true
+        echo " - Setting up AI Daemon Python virtual environment..."
+        if python3 -m venv --clear "${INSTALLDIR}/ai_daemon/.venv" --system-site-packages && \
+           [ -x "${INSTALLDIR}/ai_daemon/.venv/bin/pip" ]; then
+            "${INSTALLDIR}/ai_daemon/.venv/bin/pip" install --upgrade pip
+            "${INSTALLDIR}/ai_daemon/.venv/bin/pip" install torch \
+                --index-url https://download.pytorch.org/whl/cpu \
+                --extra-index-url https://pypi.org/simple
+            "${INSTALLDIR}/ai_daemon/.venv/bin/pip" install -r "${INSTALLDIR}/ai_daemon/requirements.txt"
+            if ! "${INSTALLDIR}/ai_daemon/.venv/bin/python" -c "import torch, pandas, sklearn, joblib" >/dev/null 2>&1; then
+                echo " - WARNING: AI Daemon dependencies verification failed. Please check pip output above."
+            fi
+        else
+            echo " - WARNING: Failed to create Python venv for AI Daemon. Please install 'python3-venv' and 'python3-pip' (e.g. apt install -y python3-venv python3-pip) and re-run ./install.sh."
         fi
+    else
+        echo " - WARNING: python3 not found. AI Daemon requires Python 3, python3-venv, and python3-pip."
     fi
 
     # 5. Phân quyền

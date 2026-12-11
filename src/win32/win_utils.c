@@ -18,6 +18,7 @@
 #include "sym_load.h"
 #include "../os_net/os_net.h"
 #include "dll_load_notify.h"
+#include "local_analysis_win.h"
 
 #ifdef WAZUH_UNIT_TESTING
 #include "unit_tests/wrappers/windows/libc/kernel32_wrappers.h"
@@ -180,6 +181,11 @@ int local_start()
     hMutex = CreateMutex(NULL, FALSE, NULL);
     if (hMutex == NULL) {
         merror_exit("Error creating mutex.");
+    }
+
+    /* Initialize embedded Hybrid Edge Local Analysis engine */
+    if (local_analysis_win_init() < 0) {
+        mwarn("Unable to initialize Windows local analysis engine. Continuing with standard forwarding.");
     }
 
     /* Set wait lock before starting threads */
@@ -374,6 +380,17 @@ int SendMSGAction(__attribute__((unused)) int queue, const char *message, const 
 
     snprintf(tmpstr, OS_MAXSTR, "%c:%s:%s", loc, loc_buff, message);
 
+    /* Intercept raw log events for local edge analysis + AI enrichment */
+    if (local_analysis_win_should_intercept(loc, message)) {
+        if (local_analysis_win_enqueue(tmpstr) == 0) {
+            retval = 0;
+            if (!ReleaseMutex(hMutex)) {
+                merror("Error releasing mutex.");
+            }
+            return retval;
+        }
+    }
+
     /* Send events to the manager across the buffer */
     if (!agt->buffer){
         w_agentd_state_update(INCREMENT_MSG_COUNT, NULL);
@@ -382,6 +399,52 @@ int SendMSGAction(__attribute__((unused)) int queue, const char *message, const 
         }
     } else {
         buffer_append(tmpstr);
+        retval = 0;
+    }
+
+    if (!ReleaseMutex(hMutex)) {
+        merror("Error releasing mutex.");
+    }
+    return retval;
+}
+
+/* Thread-safe forwarder for pre-analyzed "A:<JSON>" alerts from local analysis engine */
+int win_send_raw_alert_to_manager(const char *msg)
+{
+    DWORD dwWaitResult;
+    int retval = -1;
+
+    if (!msg || !agt) {
+        return -1;
+    }
+
+    while (1) {
+        dwWaitResult = WaitForSingleObject(hMutex, 1000000L);
+        if (dwWaitResult != WAIT_OBJECT_0) {
+            switch (dwWaitResult) {
+                case WAIT_TIMEOUT:
+                    mdebug2("Sending mutex timeout (local alert).");
+                    sleep(5);
+                    continue;
+                case WAIT_ABANDONED:
+                    merror("Error waiting mutex (abandoned).");
+                    return retval;
+                default:
+                    merror("Error waiting mutex.");
+                    return retval;
+            }
+        } else {
+            break;
+        }
+    }
+
+    if (!agt->buffer) {
+        w_agentd_state_update(INCREMENT_MSG_COUNT, NULL);
+        if (send_msg(msg, -1) >= 0) {
+            retval = 0;
+        }
+    } else {
+        buffer_append(msg);
         retval = 0;
     }
 

@@ -89,7 +89,11 @@ static void local_getActiveResponseInJSON(const Eventinfo *lf, const active_resp
     }
 }
 
+#ifndef WIN32
 static int execd_sock = -1;
+#else
+extern w_queue_t *winexec_queue;
+#endif
 
 void local_OS_Exec(active_response *ar, Eventinfo *lf, const RuleInfo *matched_rule, const char *raw_msg) {
     char msg[OS_MAXSTR + 1];
@@ -98,6 +102,20 @@ void local_OS_Exec(active_response *ar, Eventinfo *lf, const RuleInfo *matched_r
     local_getActiveResponseInJSON(lf, ar, matched_rule, raw_msg, msg);
 
     if (msg[0] != '\0') {
+#ifdef WIN32
+        if (winexec_queue) {
+            char *exec_copy = NULL;
+            os_strdup(msg, exec_copy);
+            if (queue_push_ex(winexec_queue, exec_copy) < 0) {
+                merror("wazuh-local-analysisd: Active Response queue full, dropping command.");
+                os_free(exec_copy);
+            } else {
+                minfo("wazuh-local-analysisd: Active response queued to winexec_queue: %s", msg);
+            }
+        } else {
+            merror("wazuh-local-analysisd: Windows Active Response queue is not initialized");
+        }
+#else
         if (execd_sock < 0) {
             execd_sock = OS_ConnectUnixDomain(EXECQUEUE, SOCK_DGRAM, OS_MAXSTR);
         }
@@ -113,5 +131,6 @@ void local_OS_Exec(active_response *ar, Eventinfo *lf, const RuleInfo *matched_r
         } else {
             merror("wazuh-local-analysisd: Unable to connect to Active Response socket %s", EXECQUEUE);
         }
+#endif
     }
 }

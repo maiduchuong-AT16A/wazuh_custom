@@ -6,6 +6,8 @@
 #include "local_eventinfo.h"
 
 #define AI_SOCKET_PATH "/var/ossec/queue/ai/ai_inference.sock"
+#define AI_TCP_HOST "127.0.0.1"
+#define AI_TCP_PORT 9515
 #define AI_TIMEOUT_MS 500
 #define AI_MAX_REQUEST_SIZE 4096
 

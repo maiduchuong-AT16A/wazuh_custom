@@ -4,6 +4,8 @@
 
 # Development Documentation
 
+- [Project Completion Summary](project_completion_summary.md)
+- [Phase 2 Hybrid Agent Plan](phase2_hybrid_agent_plan.md)
 - [Local Active Response Plan](local_active_response_plan.md)
 
 # Reference Manual
